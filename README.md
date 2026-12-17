@@ -181,3 +181,9 @@ class ExampleActionView(ActionAPIView):
         "POST": (ExampleActionSerializer, ActionResponseSerializer,)
     }
 ```
+
+## Testing
+
+```sh
+python runtests.py
+```
