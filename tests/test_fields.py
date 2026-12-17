@@ -39,7 +39,8 @@ class TimestampFieldTests(SimpleTestCase):
 
     def test_round_trip_is_exact_far_from_the_epoch(self):
         self.assertRoundTrips(TimestampField(), [
-            -62135510400000,  # 0001-01-02
+            # 0001-01-02: midnight on the 1st is still year 0 in New York.
+            -62135510400000,
             -1001,
             -1000,
             -999,
