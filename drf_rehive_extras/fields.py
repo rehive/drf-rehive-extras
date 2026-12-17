@@ -1,8 +1,10 @@
 import re
-from datetime import datetime
+from datetime import datetime, timedelta, timezone as dt_timezone
 from functools import reduce
 
-from django.utils.timezone import make_aware
+from django.utils.timezone import (
+    get_default_timezone, is_naive, localtime, make_aware
+)
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
@@ -40,28 +42,46 @@ class MetadataField(serializers.JSONField):
 class TimestampField(serializers.IntegerField):
     """
     Timestamp field for datetime serialization.
+
+    Converts with integer math, so a timestamp read and sent back is the same
+    value. `multiplier` is the number of units in a second: 1000 (the default)
+    for milliseconds, 1 for seconds.
     """
+
+    EPOCH = datetime(1970, 1, 1, tzinfo=dt_timezone.utc)
+
+    default_error_messages = {
+        'invalid': _("Incorrect date format, must be a valid millisecond"
+                     " timestamp.")
+    }
 
     def __init__(self, *args, **kwargs):
         self.multiplier = kwargs.pop('multiplier', 1000)
         super().__init__(*args, **kwargs)
 
+    @property
+    def unit(self):
+        return timedelta(seconds=1) / int(self.multiplier)
+
     def to_representation(self, obj):
-        try:
-            return int(obj.timestamp() * self.multiplier)
-        except AttributeError:
+        if not isinstance(obj, datetime):
             return None
 
-    def to_internal_value(self, obj):
-        try:
-            date = int(obj) / int(self.multiplier)
-        except ValueError:
-            raise serializers.ValidationError(
-                _("Incorrect date format, must be a valid millisecond"
-                  " timestamp.")
-            )
+        # A naive datetime is in the default time zone.
+        if is_naive(obj):
+            obj = make_aware(obj, get_default_timezone())
 
-        return make_aware(datetime.fromtimestamp(date))
+        return (obj - self.EPOCH) // self.unit
+
+    def to_internal_value(self, obj):
+        # int() takes a bool, which would read as a date in 1970.
+        if isinstance(obj, bool):
+            self.fail('invalid')
+
+        try:
+            return localtime(self.EPOCH + self.unit * int(obj))
+        except (TypeError, ValueError, OverflowError):
+            self.fail('invalid')
 
 
 class EnumField(serializers.ChoiceField):
